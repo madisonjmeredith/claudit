@@ -284,13 +284,13 @@ function gauge({ text, more }, lab) {
   const rating = value <= g.good ? 'good' : value <= g.poor ? 'ni' : 'poor';
   const at = v => round(Math.min(98, (v / g.max) * 100));
   const zone = (cls, from, to) => `<span class="zone zone--${cls}" style="width: ${round(((to - from) / g.max) * 100)}%;"></span>`;
-  const unit = g.unit ? ` ${g.unit}` : '';
+  const unit = g.unit ? `\u00a0${g.unit}` : '';
   const tone = { good: ['ok', 'Good'], ni: ['next', 'Needs work'], poor: ['first', 'Poor'] }[rating];
   const notes = [m[6], ...more.map(x => x.p || x.li)].filter(Boolean);
   return { core: g.core !== false, rating, html: `        <li class="gauge">
           <div class="gauge-head"><span class="gauge-name">${esc(g.name)} <span class="term">${m[1]}</span></span>${badge(...tone)}</div>
           <div class="gauge-track">${zone('good', 0, g.good)}${zone('ni', g.good, g.poor)}${zone('poor', g.poor, g.max)}<span class="gauge-marker" style="left: ${at(value)}%;"></span>${labValue === undefined ? '' : `<span class="gauge-marker gauge-marker--lab" style="left: ${at(labValue)}%;"></span>`}</div>
-          <div class="gauge-foot"><span class="gauge-val gauge-val--${rating}">${esc(m[2])}${esc(m[3] ? ` ${m[3]}` : '')}</span><span class="gauge-scale">${lab ? 'lab test' : 'real visits'}${m[4] ? ` · lab ${esc(m[4])}${esc(m[5] ? ` ${m[5]}` : '')}` : ''} · good up to ${g.good}${unit} · poor over ${g.poor}${unit}</span></div>
+          <div class="gauge-foot"><span class="gauge-val gauge-val--${rating}">${esc(m[2])}${esc(m[3] ? `\u00a0${m[3]}` : '')}</span><span class="gauge-scale">${lab ? 'lab test' : 'real visits'}${m[4] ? ` · lab ${esc(m[4])}${esc(m[5] ? `\u00a0${m[5]}` : '')}` : ''} · good up to ${g.good}${unit} · poor over ${g.poor}${unit}</span></div>
 ${notes.map(n => `          <p class="gauge-note">${inline(n)}</p>`).join('\n')}
         </li>`.replace(/\n{2,}/g, '\n') };
 }

@@ -38,3 +38,30 @@ test('a consent-passing tag isn’t flagged, and a pixel that also loads a scrip
   assert.match(flagged, /"Chat widget".*"Pixel base"/);
   assert.doesNotMatch(flagged, /UET consent/);
 });
+
+const block = (file, name) => readFileSync(join(ROOT, file), 'utf8').match(new RegExp(`// --- ${name}[\\s\\S]*?// --- end ${name} ---`))?.[0];
+
+test('probes that share a block carry the same one', () => {
+  const a11y = 'skills/accessibility-audit/scripts', perf = 'skills/performance-audit/scripts';
+  const same = (name, ...files) => {
+    const [first, ...rest] = files.map(f => block(f, name));
+    assert.ok(first, `${files[0]} has no "${name}" block`);
+    rest.forEach((b, i) => assert.equal(b, first, `${files[i + 1]}'s "${name}" block differs from ${files[0]}'s`));
+  };
+  same('platform tells', `${a11y}/axe-page-probe.js`, `${perf}/vitals-page-probe.js`);
+  same('shared helpers', `${a11y}/axe-page-probe.js`, `${a11y}/dialog-check.js`);
+  same('shared helpers', `${perf}/vitals-page-probe.js`, `${perf}/inp-recorder.js`);
+  const helper = (f, name) => readFileSync(join(ROOT, f), 'utf8').match(new RegExp(`^const ${name} = [\\s\\S]*?;$(?=\\n(?:const|//))`, 'm'))?.[0];
+  for (const name of ['sel', 'vis', 'txt']) {
+    const first = helper(`${a11y}/axe-page-probe.js`, name);
+    assert.ok(first);
+    for (const f of [`${a11y}/dialog-check.js`, `${a11y}/focus-recorder.js`, 'shared/scripts/client-logo.js']) assert.equal(helper(f, name), first, `${f}'s ${name}() differs`);
+  }
+});
+
+test('page scripts end in an expression, since that value is what the call returns', () => {
+  for (const f of scripts.filter(f => f.endsWith('.js'))) {
+    const last = readFileSync(join(ROOT, f), 'utf8').trim().split('\n').at(-1);
+    assert.doesNotMatch(last, /^(const|let|var|function|if|for|return|\}\)?;?$)/, `${f} ends with "${last}"`);
+  }
+});

@@ -64,8 +64,8 @@ test('the page counts fixed findings', () => {
 
 test('gauges rate on fixed thresholds', () => {
   const { html } = build(draft('performance'));
-  assert.equal(count(html, /gauge-val--poor">4\.31 s/g), 1);
-  assert.equal(count(html, /gauge-val--good">168 ms/g), 1);
+  assert.equal(count(html, /gauge-val--poor">4\.31\ss/g), 1);
+  assert.equal(count(html, /gauge-val--good">168\sms/g), 1);
   assert.equal(count(html, /gauge-val--ni">0\.18/g), 1);
   assert.match(html, /What visitors experience <span class="badge badge--first">/);
 });
@@ -73,7 +73,7 @@ test('gauges rate on fixed thresholds', () => {
 test('lab-only numbers get no pass or fail', () => {
   const { html } = build(draft('performance').replace(/^field: .*$/m, 'field: none, too few visits'));
   assert.match(html, /What visitors experience <\/h2>/);
-  assert.match(html, /lab test · lab 1850 ms/);
+  assert.match(html, /lab test · lab 1850\sms/);
 });
 
 test('--fragment leaves out the page skeleton', () => {
