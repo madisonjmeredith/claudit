@@ -12,12 +12,12 @@ what that audit needs.
 
 | Audit | Needs |
 |---|---|
-| All of them | Node, the Claude in Chrome extension, the audits folder |
-| `accessibility-audit` | nothing more |
-| `seo-audit` | the user signed in to the store's admin, in their own Chrome |
-| `performance-audit` | DevTools MCP for throttling and traces; `CRUX_API_KEY` is optional |
-| `analytics-audit` | DevTools MCP, `gcloud`, and the Google sign-in |
-| `browser-audit` | BrowserStack credentials, Chrome, and Safari's remote automation |
+| All of them | Node, Chrome, the audits folder |
+| `accessibility-audit` | the Claude in Chrome extension |
+| `seo-audit` | the Claude in Chrome extension, with the user signed in to the store's admin there |
+| `performance-audit` | the Claude in Chrome extension; DevTools MCP for throttling and traces; `CRUX_API_KEY` is optional |
+| `analytics-audit` | the Claude in Chrome extension, DevTools MCP, `gcloud`, and the Google sign-in |
+| `browser-audit` | BrowserStack credentials and Safari's remote automation |
 | `qa-sheet` | Python 3 and the Google Drive and Sheets connectors; the Shopify CLI for a Shopify store |
 
 ## 1. Check

@@ -59,7 +59,7 @@ else row MISSING "BrowserStack" "browser audit: no credentials in the environmen
 fi
 
 if [ -d "/Applications/Google Chrome.app" ]; then row ok "Google Chrome" ""
-else row MISSING "Google Chrome" "every audit's browser passes need it"
+else row MISSING "Google Chrome" "every audit needs it"
 fi
 
 if has shopify; then row ok "Shopify CLI" "$(shopify version 2>/dev/null | tail -1)"
