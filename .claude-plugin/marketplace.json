@@ -1,0 +1,14 @@
+{
+  "name": "claudit",
+  "description": "Cadence Labs' audit plugin for Claude Code.",
+  "owner": {
+    "name": "Madison Meredith",
+    "url": "https://github.com/madisonjmeredith"
+  },
+  "plugins": [
+    {
+      "name": "claudit",
+      "source": "./"
+    }
+  ]
+}

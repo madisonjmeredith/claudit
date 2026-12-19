@@ -1,0 +1,49 @@
+{
+  "name": "claudit",
+  "version": "0.1.0",
+  "description": "Cadence Labs' site audits for Claude Code: accessibility, performance, SEO, and analytics reports for clients in one house style, cross-browser checks on BrowserStack, and QA sheets for new sites.",
+  "author": {
+    "name": "Madison Meredith",
+    "url": "https://github.com/madisonjmeredith"
+  },
+  "homepage": "https://github.com/madisonjmeredith/claudit",
+  "repository": "https://github.com/madisonjmeredith/claudit",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.334"
+  },
+  "keywords": [
+    "audit",
+    "accessibility",
+    "wcag",
+    "performance",
+    "core-web-vitals",
+    "seo",
+    "analytics",
+    "ga4",
+    "browserstack",
+    "qa",
+    "shopify",
+    "magento"
+  ],
+  "userConfig": {
+    "audits_folder": {
+      "type": "string",
+      "title": "Audits folder",
+      "description": "Where each audit keeps its working notes, data, and report, in a folder per client. Client data goes here, so keep it out of any repo.",
+      "default": "~/Web/cadencelabs/audits"
+    },
+    "voice_skill": {
+      "type": "string",
+      "title": "Voice skill",
+      "description": "A skill that writes audit reports in your own voice. Leave empty to write them by Claudit's report rules alone.",
+      "default": ""
+    },
+    "google_client_file": {
+      "type": "string",
+      "title": "Google sign-in file",
+      "description": "The OAuth client JSON that lets the analytics audit sign in to Google Analytics and Tag Manager. Ask a teammate for it; it never goes in a repo.",
+      "default": "~/.config/claudit/google-oauth-client.json"
+    }
+  }
+}
