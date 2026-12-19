@@ -8,7 +8,9 @@
 import { readFileSync } from 'node:fs';
 import { AUDITS, OWNERS } from './audits.mjs';
 import { parseArgs, plural } from '../scripts/lib.mjs';
-import { badge, esc, findLogo, page, writePage } from './page.mjs';
+import {
+  CHECKED, DECISIONS, FIX_FIRST, FIX_NEXT, badge, decisionsCard, decisionsSection, esc, findLogo, findingsList, inline, page, plainList, section, typographic, writePage,
+} from './page.mjs';
 
 const STATUS = { 'Client decision': 'decision', Fixed: 'ok', 'Partly fixed': 'next', Open: 'first' };
 const PROGRESS = ['Fixed', 'Partly fixed', 'Open'];
@@ -16,7 +18,7 @@ const STATUS_PREFIX = new RegExp(`^(${Object.keys(STATUS).join('|')}):\\s+`);
 const CRITERIA = /^\d\.\d\.\d{1,2}(, \d\.\d\.\d{1,2})*$/;
 const ABBREVIATION = /(?:^|[\s(])(?:(?:[A-Za-z]\.)+|(?:vs|Inc|Co|Ltd|No|St|Dr|Mr|Mrs|Ms|Jr|approx)\.)$/;
 
-const { _: [src, out], fragment } = parseArgs(process.argv.slice(2));
+const { _: [src, out], fragment } = parseArgs(process.argv.slice(2), {}, ['fragment']);
 if (!src || !out) {
   console.error('usage: build-report.mjs <draft.md> <out folder> [--fragment]');
   process.exit(2);
@@ -42,12 +44,12 @@ const fixes = title => (find(title)?.items || []).map(i => ({ ...i, rank: ++rank
 const SECTIONS = [
   ...(audit.gauges ? [{ id: 'experience', title: 'What visitors experience', required: true, render: experienceSection, parts: ['Where the wait goes', 'What the page carries'] }] : []),
   ...(ranked ? [
-    { id: 'fix-first', title: 'Fix first', tone: 'first', badge: 'Biggest effect', items: fixes('Fix first'), render: fixSection },
-    { id: 'fix-next', title: 'Fix next', tone: 'next', badge: 'Worth doing', items: fixes('Fix next'), render: fixSection },
+    { ...FIX_FIRST, items: fixes('Fix first'), render: fixSection },
+    { ...FIX_NEXT, items: fixes('Fix next'), render: fixSection },
   ] : audit.levels.map(l => ({ ...l, render: levelSection }))),
   ...(meta.bundled ? [{ id: 'bundled', title: meta.bundled, required: true, render: bundledSection }] : []),
-  { id: 'decisions', title: 'Your decisions', render: decisionSection },
-  { id: 'checked', title: 'How we checked', required: true, render: checkedSection, parts: [...(audit.bars ? ['The numbers'] : []), 'Checked and found fine', 'Not ours to fix'] },
+  { ...DECISIONS, render: () => decisionsSection(decisions.items.map(i => entry(i))) },
+  { ...CHECKED, required: true, render: checkedSection, parts: [...(audit.bars ? ['The numbers'] : []), 'Checked and found fine', 'Not ours to fix'] },
 ];
 const titles = SECTIONS.flatMap(s => [s.title, ...(s.parts || [])]);
 for (const b of blocks) if (!titles.some(t => norm(t) === norm(b.title))) problems.push(`"${b.title}" isn't a section of this report. The sections are: ${titles.join(', ')}`);
@@ -66,7 +68,7 @@ const targets = new Set([...toc.map(t => t[0]), ...sections.flatMap(s => s.items
 const cards = [
   ...(ranked ? ['stat1', 'stat2'].filter(k => meta[k]).map(stat) : []),
   ...sections.filter(s => s.note).map(s => ({ href: s.id, tone: s.tone, label: s.title, value: s.block.items.length, note: s.note, link: 'View section' })),
-  ...(decisions ? [{ href: 'decisions', tone: 'decision', label: 'Your decisions', value: decisions.items.length, note: `Waiting on ${meta.client}`, link: 'View section' }] : []),
+  ...(decisions ? [decisionsCard(decisions.items.length, meta.client)] : []),
 ];
 
 if (problems.length) fail();
@@ -94,20 +96,13 @@ function stat(k) {
 
 // ---------- sections ----------
 
-function heading({ title, tone, badge: text }, items, one, many) {
+function progress(items, one, many) {
   const names = items.map(i => status(i.text).name);
-  const count = names.some(n => PROGRESS.includes(n)) ? `${names.filter(n => n === 'Fixed').length} of ${items.length} fixed` : plural(items.length, one, many);
-  return `      <h2>${esc(title)} ${badge(tone, text)} <span class="count">${count}</span></h2>`;
+  return names.some(n => PROGRESS.includes(n)) ? `${names.filter(n => n === 'Fixed').length} of ${items.length} fixed` : plural(items.length, one, many);
 }
 
-function fixSection(section) {
-  return `
-    <section id="${section.id}">
-${heading(section, section.items, 'fix', 'fixes')}
-      <ol class="findings">
-${section.items.map(fixItem).join('\n')}
-      </ol>
-    </section>`;
+function fixSection(s) {
+  return section({ ...s, count: progress(s.items, 'fix', 'fixes') }, findingsList(s.items.map(fixItem)));
 }
 
 function fixItem({ text, more, rank }) {
@@ -121,8 +116,8 @@ function fixItem({ text, more, rank }) {
   });
 }
 
-function levelSection(section) {
-  const { id, title, block } = section;
+function levelSection({ block, ...level }) {
+  const { title } = level;
   const loose = block.items.filter(i => i.group === undefined);
   if (loose.length) problems.push(`${title} has ${plural(loose.length, 'finding')} above its first **group** line`);
   const groups = block.groups.map((g, i) => {
@@ -141,48 +136,22 @@ ${shares.length ? `      <div class="tiles">
         <p class="scale-note">How much of each text’s background falls short of the contrast it needs, from 0 to 100%.</p>
 ${shares.map(x => bar(x.label, x.pct, `${x.pct}%`, '')).join('\n')}
       </div>` : ''}
-${rest.length ? `      <ol class="findings">
-${rest.map(x => entry(x, { chip: c => CRITERIA.test(c), chipClass: 'sc', missing: lead => `finding "${lead}" has no success criterion after its lead sentence, like (2.1.1)` })).join('\n')}
-      </ol>` : ''}`;
+${rest.length ? findingsList(rest.map(x => entry(x, { chip: c => CRITERIA.test(c), chipClass: 'sc', missing: lead => `finding "${lead}" has no success criterion after its lead sentence, like (2.1.1)` }))) : ''}`;
   }).join('\n');
-  return `
-    <section id="${id}">
-${heading(section, block.items, 'finding')}
-${groups}
-    </section>`;
+  return section({ ...level, count: progress(block.items, 'finding') }, groups);
 }
 
 function bundledSection({ id, title, block }) {
-  return `
-    <section id="${id}">
-      <h2>${esc(title)}</h2>
-${block.paras.map(p => `      <p>${inline(p)}</p>`).join('\n')}
-      <ol class="findings">
-${block.items.map(i => entry(i)).join('\n')}
-      </ol>
-    </section>`;
+  return section({ id, title }, `${block.paras.map(p => `      <p>${inline(p)}</p>`).join('\n')}
+${findingsList(block.items.map(i => entry(i)))}`);
 }
 
-function decisionSection({ id }) {
-  return `
-    <section id="${id}">
-      <h2>Your decisions <span class="count">${decisions.items.length} waiting</span></h2>
-      <ol class="findings">
-${decisions.items.map(i => entry(i)).join('\n')}
-      </ol>
-    </section>`;
-}
-
-function checkedSection({ id, block }) {
+function checkedSection({ block, ...checked }) {
   const numbers = audit.bars && find('The numbers'), fine = find('Checked and found fine'), notOurs = find('Not ours to fix');
-  return `
-    <section class="lede-block" id="${id}">
-      <h2>How we checked</h2>
-${flow(block.content, '      ')}
+  return section(checked, `${flow(block.content, '      ')}
 ${numbers ? numbersBlock(numbers) : ''}
 ${fine ? `      <h3>Checked and found fine</h3>\n${flow(fine.content, '      ')}` : ''}
-${notOurs ? `      <h3>Not ours to fix</h3>\n${flow(notOurs.content, '      ')}` : ''}
-    </section>`;
+${notOurs ? `      <h3>Not ours to fix</h3>\n${flow(notOurs.content, '      ')}` : ''}`);
 }
 
 // ---------- entries ----------
@@ -225,7 +194,7 @@ function flow(content, indent) {
     else if (Array.isArray(parts.at(-1))) parts.at(-1).push(c.li);
     else parts.push([c.li]);
   }
-  return parts.map(x => (Array.isArray(x) ? `${indent}<ul class="plain-list">\n${x.map(i => `${indent}  <li>${inline(i)}</li>`).join('\n')}\n${indent}</ul>` : x)).join('\n');
+  return parts.map(x => (Array.isArray(x) ? plainList(x, indent) : x)).join('\n');
 }
 
 // ---------- figures ----------
@@ -397,11 +366,6 @@ function parse(md) {
   return { meta, blocks, colophon };
 }
 
-function typographic(s) {
-  return s.replace(/(\w)'(\w)/g, '$1’$2').replace(/(^|[\s(])'/g, '$1‘').replace(/'/g, '’')
-    .replace(/(^|[\s(])"/g, '$1“').replace(/"/g, '”');
-}
-function inline(s) { return esc(s).replace(/(^|[\s(“])\*([^*\s][^*]*)\*/g, '$1<span class="term">$2</span>'); }
 function norm(s) { return String(s).toLowerCase().replace(/[’']/g, "'").trim(); }
 function round(n) { return Math.round(n * 10) / 10; }
 function fmtPct(n) { return (Number.isInteger(n) ? n : n.toFixed(1)) + '%'; }

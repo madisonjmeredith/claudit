@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+export CLAUDIT_DEPS="${XDG_CACHE_HOME:-$HOME/.cache}/claudit/browser-audit"
+
+if [ "${1:-}" = "--audits" ]; then
+  export CLAUDIT_AUDITS="${2:?--audits needs a folder}"
+  shift 2
+fi
+
+if ! cmp -s "$here/package-lock.json" "$CLAUDIT_DEPS/installed.json"; then
+  mkdir -p "$CLAUDIT_DEPS"
+  cp "$here/package.json" "$here/package-lock.json" "$CLAUDIT_DEPS/"
+  (cd "$CLAUDIT_DEPS" && npm ci --no-audit --no-fund --silent >&2)
+  cp "$here/package-lock.json" "$CLAUDIT_DEPS/installed.json"
+fi
+
+exec node "$here/cli.mjs" "$@"

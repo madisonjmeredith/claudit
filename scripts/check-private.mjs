@@ -15,9 +15,9 @@ const NAMES_FILE = join(homedir(), '.config/claudit/private-names.txt');
 const PATTERNS = {
   'home folder': /\/Users\/(?!<|you\b)[\w.-]+/g,
   'email address': /[\w.+-]+@(?!example\.(?:test|com)\b|cadence-labs\.com\b)[\w-]+\.[a-z]{2,}\b/gi,
-  'ticket key': /\b(?!ABC-|WCAG-|GTM-|UTF-|ISO-|SHA-|RFC-|GT-|AW-|DC-|UA-|HTTP-|EN-|US-|CA-)[A-Z]{2,10}-\d+\b/g,
+  'ticket key': /\b(?!ABC-|WCAG-|GTM-|UTF-|ISO-|SHA-|RFC-|GT-|AW-|DC-|UA-|HTTP-|EN-|US-|CA-|L?GPL-)[A-Z]{2,10}-\d+\b/g,
   'Google file': /docs\.google\.com\/\w+\/d\/[\w-]{10,}/g,
-  'store handle': /\b(?!example|<|\*)[a-z0-9-]+\.myshopify\.com/g,
+  'store handle': /(?<![\w-])(?!example)[a-z0-9-]+\.myshopify\.com/g,
   'analytics ID': /\b(?:G|GTM)-(?!EXAMPLE|XXXX)(?=[A-Z0-9]*\d)[A-Z0-9]{6,12}\b/g,
   'key or token': /\b(?:AIza[\w-]{30,}|gh[pousr]_\w{30,}|sk-[\w-]{20,}|GOCSPX-[\w-]{20,})/g,
 };

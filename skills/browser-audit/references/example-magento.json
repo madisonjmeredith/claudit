@@ -1,0 +1,28 @@
+{
+  "name": "Example Hardware",
+  "site": "https://www.example.test/en",
+  "platform": "magento",
+  "ticket": "ABC-123",
+  "selectors": {
+    "desktopMenu": ".navigation .level0.parent > a",
+    "menuButton": "[data-action=\"toggle-nav\"]",
+    "menuOpen": ".nav-open .nav-sections",
+    "menuExpand": ".nav-sections .level0.parent > a",
+    "cartButton": ".minicart-wrapper .showcart",
+    "cartOpen": ".minicart-wrapper .block-minicart"
+  },
+  "pages": [
+    { "id": "home", "label": "Home", "path": "/", "short": true, "maxTiles": 18 },
+    { "id": "nav", "type": "nav", "label": "Navigation", "short": true },
+    { "id": "search", "type": "search", "label": "Search", "query": "drill" },
+    { "id": "category-tools", "label": "Category: Tools", "path": "/tools.html", "short": true },
+    { "id": "category-clearance", "label": "Category: Clearance", "path": "/clearance.html", "maxTiles": 8 },
+    { "id": "product-configurable", "label": "Product (configurable): Work Gloves", "path": "/work-gloves.html", "short": true, "pickOption": 1, "maxTiles": 18 },
+    { "id": "product-simple", "label": "Product (simple): Claw Hammer", "path": "/claw-hammer.html", "maxTiles": 6 },
+    { "id": "product-bundle", "label": "Product (bundle): Starter Kit", "path": "/starter-kit.html", "maxTiles": 8 },
+    { "id": "contact", "label": "Contact page", "path": "/contact/", "maxTiles": 6 },
+    { "id": "login", "label": "Sign-in page", "path": "/customer/account/login/", "maxTiles": 4 },
+    { "id": "cart", "type": "cart", "label": "Cart", "product": "/claw-hammer.html" },
+    { "id": "not-found", "label": "404 page", "path": "/qa-missing-page-check", "maxTiles": 4 }
+  ]
+}

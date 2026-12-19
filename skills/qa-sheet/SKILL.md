@@ -182,7 +182,8 @@ On each `test` row the QA covered, add:
 - `owner`: `Cadence Labs` for our work, or `Client` for store data, settings, apps, content, and third-party accounts.
 
 When a finding has no matching row, add one in the right section, worded as a check like the others. A row nobody
-checked gets no `result`; don't infer one. Cross-browser results go in `browsers`, and GA4 results on the events.
+checked gets no `result`; don't infer one. Cross-browser results go in `browsers`, which the browser audit
+writes as `qa-sheet-browsers.json` in its run's folder. GA4 results go on the events.
 
 A `test` row can carry a `client_note`, a line for the client about a finding they own. It adds a "Cadence Labs notes"
 column to the *client* sheet, so use it only when the user asks for notes in the client's copy.

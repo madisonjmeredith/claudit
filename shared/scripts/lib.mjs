@@ -42,12 +42,12 @@ export function createFetcher({ fixtures, save, rate = 2, retries = 2, backoff =
   return { get, errors };
 }
 
-export function parseArgs(argv, defaults = {}) {
+export function parseArgs(argv, defaults = {}, switches = []) {
   const a = { ...defaults, _: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) a._.push(k);
-    else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) a[k.slice(2)] = argv[++i];
+    else if (!switches.includes(k.slice(2)) && i + 1 < argv.length && !argv[i + 1].startsWith('--')) a[k.slice(2)] = argv[++i];
     else a[k.slice(2)] = true;
   }
   return a;

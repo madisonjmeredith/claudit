@@ -1,0 +1,35 @@
+{
+  "name": "Example Outfitters",
+  "site": "example-outfitters.myshopify.com",
+  "platform": "shopify",
+  "theme": 123456789012,
+  "ticket": "ABC-123",
+  "popup": {
+    "wait": 10,
+    "open": ".modal--is-active",
+    "close": ".modal--is-active .js-modal-close"
+  },
+  "selectors": {
+    "desktopMenu": ".site-nav--is-megamenu > details > summary",
+    "menuButton": ".js-drawer-open-nav",
+    "menuOpen": "#NavDrawer.drawer--is-open",
+    "menuExpand": "#NavDrawer .collapsible-trigger",
+    "searchButton": ".js-search-header",
+    "cartButton": ".js-drawer-open-cart",
+    "cartOpen": "#CartDrawer.drawer--is-open",
+    "option": "#product-options-app input[type=\"radio\"]"
+  },
+  "probe": ["#product-options-app", ".grid-product"],
+  "pages": [
+    { "id": "home", "label": "Home", "path": "/", "short": true, "popup": true, "maxTiles": 18 },
+    { "id": "nav", "type": "nav", "label": "Navigation", "short": true },
+    { "id": "search", "type": "search", "label": "Search", "query": "jacket" },
+    { "id": "collection-jackets", "label": "Collection: Jackets", "path": "/collections/jackets", "short": true },
+    { "id": "collection-sale", "label": "Collection: Sale", "path": "/collections/sale", "maxTiles": 8 },
+    { "id": "product-default", "label": "Product: Trail Jacket", "path": "/products/trail-jacket", "short": true, "waitFor": "#product-options-app", "pickOption": 2, "maxTiles": 18 },
+    { "id": "product-bundle", "label": "Product (bundle template): Camp Kit", "path": "/products/camp-kit", "maxTiles": 8 },
+    { "id": "about", "label": "Page: About us", "path": "/pages/about", "maxTiles": 6 },
+    { "id": "cart", "type": "cart", "label": "Cart", "product": "trail-jacket" },
+    { "id": "not-found", "label": "404 page", "path": "/qa-missing-page-check", "maxTiles": 4 }
+  ]
+}

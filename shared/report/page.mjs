@@ -21,8 +21,32 @@ const MARK = `<svg class="colophon-mark" viewBox="0 0 100 100" aria-hidden="true
   </svg>`;
 
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function typographic(s) {
+  return s.replace(/(\w)'(\w)/g, '$1’$2').replace(/(^|[\s(])'/g, '$1‘').replace(/'/g, '’')
+    .replace(/(^|[\s(])"/g, '$1“').replace(/"/g, '”');
+}
+export const inline = s => esc(s).replace(/(^|[\s(“])\*([^*\s][^*]*)\*/g, '$1<span class="term">$2</span>');
 export const icon = (id, cls) => `<svg class="${cls}" aria-hidden="true"><use href="#icon-${id}"/></svg>`;
 export const badge = (tone, text) => `<span class="badge badge--${tone}">${icon(tone, 'badge-icon')}${esc(text)}</span>`;
+
+export const FIX_FIRST = { id: 'fix-first', title: 'Fix first', tone: 'first', badge: 'Biggest effect' };
+export const FIX_NEXT = { id: 'fix-next', title: 'Fix next', tone: 'next', badge: 'Worth doing' };
+export const DECISIONS = { id: 'decisions', title: 'Your decisions' };
+export const CHECKED = { id: 'checked', title: 'How we checked', cls: 'lede-block' };
+
+export const section = ({ id, title, tone, badge: label, count, cls }, content) => `
+    <section${cls ? ` class="${cls}"` : ''} id="${id}">
+      <h2>${esc(title)}${label ? ` ${badge(tone, label)}` : ''}${count ? ` <span class="count">${count}</span>` : ''}</h2>
+${content}
+    </section>`;
+export const findingsList = entries => `      <ol class="findings">
+${entries.join('\n')}
+      </ol>`;
+export const plainList = (items, indent = '      ') => `${indent}<ul class="plain-list">
+${items.map(i => `${indent}  <li>${inline(i)}</li>`).join('\n')}
+${indent}</ul>`;
+export const decisionsSection = entries => section({ ...DECISIONS, count: `${entries.length} waiting` }, findingsList(entries));
+export const decisionsCard = (count, client) => ({ href: DECISIONS.id, tone: 'decision', label: DECISIONS.title, value: count, note: `Waiting on ${client}`, link: 'View section' });
 
 function card({ href, tone, label, value, note, link }) {
   return `      <a class="summary-card" href="#${esc(href)}">
