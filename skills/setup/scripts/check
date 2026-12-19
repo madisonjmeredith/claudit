@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# What each audit needs on this machine. Prints one line per piece and never prints a credential.
+#
+#   check <audits folder> <google client file>
+
+set -uo pipefail
+
+audits="${1:?usage: check <audits folder> <google client file>}"
+google="${2:?usage: check <audits folder> <google client file>}"
+audits="${audits/#\~/$HOME}"
+google="${google/#\~/$HOME}"
+
+row() { printf '%-8s %-24s %s\n' "$1" "$2" "$3"; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+parent="$audits"
+while [ ! -d "$parent" ]; do parent="$(dirname "$parent")"; done
+if [ ! -w "$parent" ]; then row MISSING "audits folder" "can't write to $audits"
+elif git -C "$parent" rev-parse --show-toplevel >/dev/null 2>&1; then
+  row MISSING "audits folder" "$audits is inside a git repo, so client data could be committed; pick another folder"
+elif [ -d "$audits" ]; then row ok "audits folder" "$audits"
+else row ok "audits folder" "$audits (made on the first audit)"
+fi
+
+if ! has node; then row MISSING "Node" "every audit needs 20.12 or later"
+elif node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 12) ? 0 : 1)'; then row ok "Node" "$(node -v)"
+else row MISSING "Node" "$(node -v) is too old; every audit needs 20.12 or later"
+fi
+
+if python3 -c 'import venv' 2>/dev/null; then row ok "Python 3" "$(python3 -V 2>&1 | cut -d' ' -f2)"
+else row MISSING "Python 3" "the QA sheet needs it; it comes with the Xcode command line tools"
+fi
+
+if [ -n "${CRUX_API_KEY:-}" ]; then row ok "CRUX_API_KEY" "set"
+else row OPTIONAL "CRUX_API_KEY" "performance: without it, real-visit data comes from a shared quota that often runs out"
+fi
+
+signed_in=""
+if ! has gcloud; then row MISSING "gcloud" "analytics: brew install --cask gcloud-cli"
+else
+  token="$(gcloud auth application-default print-access-token 2>/dev/null)"
+  scopes="$([ -n "$token" ] && printf 'access_token=%s' "$token" | curl -sS -m 15 --data @- https://oauth2.googleapis.com/tokeninfo 2>/dev/null)"
+  case "$scopes" in
+    *analytics.readonly*tagmanager.readonly*|*tagmanager.readonly*analytics.readonly*) signed_in=1; row ok "Google sign-in" "can read Analytics and Tag Manager" ;;
+    *scope*) row MISSING "Google sign-in" "analytics: signed in, but without the Analytics and Tag Manager scopes" ;;
+    *) row MISSING "Google sign-in" "analytics: not signed in, or the sign-in expired" ;;
+  esac
+fi
+
+if [ -f "$google" ]; then row ok "Google sign-in file" "$google"
+elif [ -n "$signed_in" ]; then row OPTIONAL "Google sign-in file" "only needed to sign in again; not at $google"
+else row MISSING "Google sign-in file" "analytics: ask a teammate for it, and save it at $google"
+fi
+
+creds="${BROWSERSTACK_CREDENTIALS:-$HOME/.config/browserstack/credentials.env}"
+if [ -n "${BROWSERSTACK_USERNAME:-}" ] && [ -n "${BROWSERSTACK_ACCESS_KEY:-}" ]; then row ok "BrowserStack" "credentials in the environment"
+elif [ -f "$creds" ] && grep -q '^BROWSERSTACK_USERNAME=..*' "$creds" && grep -q '^BROWSERSTACK_ACCESS_KEY=..*' "$creds"; then row ok "BrowserStack" "credentials in $creds"
+else row MISSING "BrowserStack" "browser audit: no credentials in the environment or $creds"
+fi
+
+if [ -d "/Applications/Google Chrome.app" ]; then row ok "Google Chrome" ""
+else row MISSING "Google Chrome" "every audit's browser passes need it"
+fi
+
+if has shopify; then row ok "Shopify CLI" "$(shopify version 2>/dev/null | tail -1)"
+else row OPTIONAL "Shopify CLI" "QA sheet and browser audit: reads a Shopify store's products and templates"
+fi
