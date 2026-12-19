@@ -1,0 +1,230 @@
+{
+  "client": "Example Outfitters",
+  "title": "Example Outfitters QA Testing Sheet",
+  "internal_title": "Example Outfitters Internal QA",
+  "heading": "Example Outfitters Testing",
+  "brand": {
+    "color": "#1F3A2E",
+    "text_color": "#FFFFFF",
+    "tint": "#E7EEE9"
+  },
+  "groups": [
+    {
+      "name": "Frontend",
+      "rows": [
+        {
+          "section": "Before you start"
+        },
+        {
+          "note": "Open this link first: https://example.com/?preview_theme_id=123456789012&pb=0. It switches your browser to the new design. Your customers keep seeing the current site until the new theme is published."
+        },
+        {
+          "note": "Anything you buy while previewing is a real order on your store. See \"Payment methods\" below before placing one."
+        },
+        {
+          "note": "Test with these products so we all check the same things: Ridgeline 2 Tent (color swatches), Trail Sock (size buttons), and Camp Mug (engraving)."
+        },
+        {
+          "note": "Check a box when an item looks right. If something is wrong, leave it unchecked and describe it under Issues Found, with the page address if you can."
+        },
+        {
+          "section": "General appearance"
+        },
+        {
+          "test": "Home page: main banner, and the \"Shop tents\" and \"Find a class\" buttons go to the right pages",
+          "result": "pass"
+        },
+        {
+          "test": "Home page: \"Best Sellers\" shows the products you want featured",
+          "result": "pass"
+        },
+        {
+          "test": "Top bar: the free shipping message, phone number, and social media icons",
+          "result": "pass"
+        },
+        {
+          "test": "SHOP menu: every category and subcategory opens the right page, with the right picture beside it",
+          "result": "fail",
+          "issue": "\"Headlamps\" opens the page-not-found page. The collection was renamed, and the menu still has the old link.",
+          "priority": "should-fix",
+          "owner": "Client"
+        },
+        {
+          "test": "Footer: Shop, Help, and About links, contact details, and social media icons",
+          "result": "pass"
+        },
+        {
+          "test": "Search: search for a product by name and confirm the results make sense. Suggestions appear as you type",
+          "result": "pass"
+        },
+        {
+          "section": "Category pages"
+        },
+        {
+          "test": "Tents, Sleeping Bags, Packs, Footwear, and Camp Kitchen: each has the right title, banner image, and description",
+          "result": "pass"
+        },
+        {
+          "test": "\"Filter\" narrows the products by capacity, season, and price, and clearing it brings them back",
+          "result": "pass"
+        },
+        {
+          "test": "Page numbers at the bottom of long pages (try Footwear) move to the next page",
+          "result": "pass"
+        },
+        {
+          "section": "Product page"
+        },
+        {
+          "test": "Color swatches: every color you offer is listed, and choosing one updates the photo. Try Ridgeline 2 Tent",
+          "result": "pass"
+        },
+        {
+          "test": "Engraving: type a name on the Camp Mug, and confirm the price goes up by $8 once",
+          "result": "fail",
+          "issue": "Charged for each mug: two mugs show $8 for engraving on the page, and the cart charges $16.",
+          "priority": "blocker",
+          "owner": "Cadence Labs"
+        },
+        {
+          "test": "A sold-out product shows \"Sold Out\" and can't be added to the cart",
+          "result": "pass"
+        },
+        {
+          "section": "Shopping cart"
+        },
+        {
+          "test": "Add a product: the cart slides open and shows the item, with the choices you made listed under it",
+          "result": "pass"
+        },
+        {
+          "test": "The free shipping bar is right for carts under and over $75",
+          "result": "pass"
+        },
+        {
+          "test": "Cart page (example.com/cart): \"You may also like\" shows real products",
+          "result": "fail",
+          "issue": "Shows four placeholder tiles. No collection is picked for that section.",
+          "priority": "blocker",
+          "owner": "Cadence Labs"
+        },
+        {
+          "section": "Payment methods"
+        },
+        {
+          "note": "Shopify admin > Settings > Payments shows which methods are turned on. The only way to test them is a real order: place one, check the items below, then refund it."
+        },
+        {
+          "test": "Credit or debit card",
+          "result": "skip",
+          "issue": "we don't place orders on a live store"
+        },
+        {
+          "test": "The order confirmation email arrives and shows the choices you made",
+          "result": "skip",
+          "issue": "needs a real order"
+        },
+        {
+          "section": "Forms and email"
+        },
+        {
+          "test": "Class sign-up form: send a test and confirm it reaches the right inbox",
+          "result": "skip",
+          "issue": "sends to a live inbox"
+        },
+        {
+          "section": "Your own devices"
+        },
+        {
+          "test": "On a phone: home page, menu, a category page, a product page, and add to cart"
+        },
+        {
+          "test": "On the computer and browser you use every day"
+        }
+      ]
+    },
+    {
+      "name": "Backend (Shopify admin)",
+      "rows": [
+        {
+          "section": "Online Store"
+        },
+        {
+          "test": "Themes > the new theme > Customize: you can open the editor and change a home page section",
+          "result": "pass"
+        },
+        {
+          "test": "Content > Menus: you can edit a link in the main menu and in the footer menus",
+          "result": "pass"
+        },
+        {
+          "section": "Products"
+        },
+        {
+          "test": "Tags that control the product page are right: \"new-arrival\" adds the New label, and \"ships-free\" adds the free shipping message",
+          "result": "fail",
+          "issue": "The theme looks for \"ships-free\" and 14 products carry \"ship-free\", so they show no message.",
+          "priority": "decide",
+          "owner": "Client"
+        },
+        {
+          "section": "Orders"
+        },
+        {
+          "test": "A test order shows the customer's color, size, and engraving"
+        },
+        {
+          "test": "Refund the test order"
+        }
+      ]
+    }
+  ],
+  "ga4": {
+    "measurement_id": "G-XXXXXXXXXX",
+    "groups": [
+      {
+        "name": "Store funnel",
+        "events": [
+          {
+            "event": "view_item",
+            "trigger": "A product page loads",
+            "result": "pass"
+          },
+          {
+            "event": "add_to_cart",
+            "trigger": "A product is added to the cart",
+            "result": "pass"
+          },
+          {
+            "event": "purchase",
+            "trigger": "The \"Thank you\" page loads after an order",
+            "result": "skip",
+            "issue": "needs a real order"
+          }
+        ]
+      },
+      {
+        "name": "Forms",
+        "events": [
+          {
+            "event": "generate_lead",
+            "trigger": "The class sign-up form is sent"
+          }
+        ]
+      }
+    ]
+  },
+  "browsers": [
+    {
+      "device": "iPhone 17, iOS 26",
+      "browser": "Safari",
+      "result": "pass"
+    },
+    {
+      "device": "Windows 11",
+      "browser": "Firefox",
+      "result": "fail",
+      "issue": "The sticky header covers the first row of filters."
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+PRODUCTS = """
+query QaProducts($cursor: String) {
+  products(first: 250, after: $cursor, query: "status:active") {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      handle
+      title
+      templateSuffix
+      tags
+      publishedAt
+      isGiftCard
+      requiresSellingPlan
+      sellingPlanGroupsCount { count }
+      hasOnlyDefaultVariant
+      tracksInventory
+      totalInventory
+      options { name values }
+      variantsCount { count }
+      priceRangeV2 { minVariantPrice { amount } }
+      compareAtPriceRange { maxVariantCompareAtPrice { amount } }
+    }
+  }
+}
+"""
+
+STORE = """
+query QaStore {
+  shop { name primaryDomain { host } currencyCode plan { publicDisplayName } }
+  collections(first: 250) { nodes { handle title templateSuffix productsCount { count } } }
+  pages(first: 250) { nodes { handle title templateSuffix isPublished } }
+  themes(first: 20) { nodes { id name role } }
+  MENUS
+}
+"""
+
+MENUS = "menus(first: 25) { nodes { handle title items { title url items { title url } } } }"
+
+
+def run(store, query, variables=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        query_file = Path(tmp, "q.graphql")
+        query_file.write_text(query)
+        out = Path(tmp, "out.json")
+        cmd = ["shopify", "store", "execute", "-s", store, "--no-input", "-j",
+               "--query-file", str(query_file), "--output-file", str(out)]
+        if variables:
+            cmd += ["-v", json.dumps(variables)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0 or not out.exists():
+            raise RuntimeError((proc.stderr or proc.stdout).strip()[-1500:])
+        result = json.loads(out.read_text())
+        if result.get("errors"):
+            raise RuntimeError(json.dumps(result["errors"])[-1500:])
+        return result.get("data", result)
+
+
+def template_exists(repo, kind, suffix):
+    if not repo or not suffix:
+        return None
+    return any((repo / "templates" / f"{kind}.{suffix}.{ext}").exists() for ext in ("json", "liquid"))
+
+
+def money(node, *path):
+    for key in path:
+        node = (node or {}).get(key)
+    try:
+        return float(node)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="store-inventory",
+        description="Read-only Admin API summary of a Shopify store for building a QA sheet.",
+    )
+    parser.add_argument("store", help="the myshopify.com domain, as in shopify.theme.toml")
+    parser.add_argument("--out", type=Path, help="directory for the raw JSON (products.json, store.json)")
+    parser.add_argument("--repo", type=Path, default=Path.cwd(),
+                        help="theme repo, to check that each template suffix has a template (default: cwd)")
+    args = parser.parse_args()
+    repo = args.repo if (args.repo / "templates").is_dir() else None
+
+    products, cursor = [], None
+    try:
+        while True:
+            data = run(args.store, PRODUCTS, {"cursor": cursor} if cursor else None)["products"]
+            products += data["nodes"]
+            if not data["pageInfo"]["hasNextPage"]:
+                break
+            cursor = data["pageInfo"]["endCursor"]
+        menus_note = None
+        try:
+            store = run(args.store, STORE.replace("MENUS", MENUS))
+        except RuntimeError as error:
+            store = run(args.store, STORE.replace("MENUS", ""))
+            menus_note = f"menus unavailable ({str(error).splitlines()[-1][:160]}); a new `shopify store auth` sign-in with read_online_store_navigation restores them"
+    except (RuntimeError, FileNotFoundError) as error:
+        sys.exit(f"store-inventory: shopify store execute failed: {error}\n"
+                 "An access or scope error means the store's CLI sign-in is missing that permission; renew it with `shopify store auth`.")
+
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "products.json").write_text(json.dumps(products, indent=1))
+        (args.out / "store.json").write_text(json.dumps(store, indent=1))
+
+    shop = store["shop"]
+    print(f"# {shop['name']}  ({shop['primaryDomain']['host']}, {shop['currencyCode']}, {shop['plan']['publicDisplayName']})")
+
+    print("\n## Themes")
+    for theme in store["themes"]["nodes"]:
+        print(f"- {theme['role']:<12} {theme['id'].split('/')[-1]}  {theme['name']}")
+
+    published = [p for p in products if p["publishedAt"]]
+    print(f"\n## Products: {len(products)} active, {len(published)} published to the online store")
+    by_suffix = defaultdict(list)
+    for p in published:
+        by_suffix[p["templateSuffix"] or ""].append(p["handle"])
+    print("Template in use (count, samples):")
+    for suffix, handles in sorted(by_suffix.items(), key=lambda kv: -len(kv[1])):
+        exists = template_exists(repo, "product", suffix)
+        flag = "" if exists in (None, True) else "  NO TEMPLATE, falls back to product.json"
+        print(f"- product{'.' + suffix if suffix else ''}: {len(handles)}  e.g. {', '.join(handles[:3])}{flag}")
+
+    print("\nOption names:")
+    names = Counter(o["name"] for p in published for o in p["options"] if o["name"] != "Title")
+    print("  " + "; ".join(f"{n} ({c})" for n, c in names.most_common(30)) or "  none")
+    print(f"  single-variant products: {sum(1 for p in published if p['hasOnlyDefaultVariant'])}")
+
+    print("\nTags (theme code often keys on these):")
+    tags = Counter(t for p in published for t in p["tags"])
+    print("  " + "; ".join(f"{t} ({c})" for t, c in tags.most_common(40)) or "  none")
+
+    gift = [p["handle"] for p in published if p["isGiftCard"]]
+    plans = [p["handle"] for p in published if (p["sellingPlanGroupsCount"] or {}).get("count")]
+    sale = [p["handle"] for p in published
+            if money(p, "compareAtPriceRange", "maxVariantCompareAtPrice", "amount")
+            > money(p, "priceRangeV2", "minVariantPrice", "amount")]
+    sold_out = [p["handle"] for p in published if p["tracksInventory"] and (p["totalInventory"] or 0) <= 0]
+    print(f"\nGift cards: {', '.join(gift) or 'none'}")
+    print(f"Subscriptions (selling plans): {len(plans)}{'  e.g. ' + ', '.join(plans[:3]) if plans else ''}")
+    print(f"On sale: {len(sale)}{'  e.g. ' + ', '.join(sale[:3]) if sale else ''}")
+    print(f"Tracked and sold out: {len(sold_out)}{'  e.g. ' + ', '.join(sold_out[:3]) if sold_out else ''}")
+
+    collections = store["collections"]["nodes"]
+    print(f"\n## Collections: {len(collections)}{' (first 250 only)' if len(collections) == 250 else ''}")
+    by_suffix = defaultdict(list)
+    for c in collections:
+        by_suffix[c["templateSuffix"] or ""].append(c["handle"])
+    for suffix, handles in sorted(by_suffix.items(), key=lambda kv: -len(kv[1])):
+        exists = template_exists(repo, "collection", suffix)
+        flag = "" if exists in (None, True) else "  NO TEMPLATE"
+        print(f"- collection{'.' + suffix if suffix else ''}: {len(handles)}  e.g. {', '.join(handles[:3])}{flag}")
+    empty = [c["handle"] for c in collections if not (c["productsCount"] or {}).get("count")]
+    print(f"Empty collections: {len(empty)}{'  e.g. ' + ', '.join(empty[:5]) if empty else ''}")
+
+    pages = store["pages"]["nodes"]
+    print(f"\n## Pages: {len(pages)}")
+    for page in pages:
+        state = "" if page["isPublished"] else "  (hidden)"
+        suffix = f"  [page.{page['templateSuffix']}]" if page["templateSuffix"] else ""
+        print(f"- /pages/{page['handle']}  {page['title']}{suffix}{state}")
+
+    print("\n## Menus")
+    if menus_note:
+        print(f"  {menus_note}")
+    for menu in (store.get("menus") or {}).get("nodes", []):
+        top = [item["title"] for item in menu["items"]]
+        print(f"- {menu['handle']}: {', '.join(top)}")
+
+
+if __name__ == "__main__":
+    main()

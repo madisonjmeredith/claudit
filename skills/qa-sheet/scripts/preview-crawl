@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+import argparse
+import html
+import http.cookiejar
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import urllib.parse
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlparse
+
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36"
+EXTRA = [
+    "/collections", "/collections/all", "/search?q=a", "/cart", "/account/login", "/account/register",
+    "/policies/shipping-policy", "/policies/refund-policy", "/policies/privacy-policy", "/policies/terms-of-service",
+    "/qa-missing-page-check",
+]
+SKIP = re.compile(r"^/(cdn|checkout|checkouts|cart/(add|change|clear)|account/logout|apps/|services/|tools/|wpm)|\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4)$", re.I)
+APPS = {
+    "customizery": "Infinite Options (ShopPad)",
+    "formbuilder.hulkapps.com": "HulkApps Form Builder",
+    "route.com": "Route shipping protection",
+    "klaviyo.com": "Klaviyo",
+    "chatra.io": "Chatra chat",
+    "judge.me": "Judge.me reviews",
+    "productcustomizer.com": "ShopStorm Product Customizer",
+    "lifterpopup.com": "Lifter popups",
+    "prooffactor.com": "ProofFactor",
+    "powr.io": "POWr",
+    "fera.ai": "Fera reviews",
+    "nfcube.com": "Instafeed",
+    "hextom.com": "Hextom",
+    "rechargecdn.com": "Recharge subscriptions",
+    "rechargeapps.com": "Recharge subscriptions",
+    "boldapps.net": "Bold",
+    "yotpo.com": "Yotpo",
+    "stamped.io": "Stamped reviews",
+    "okendo.io": "Okendo reviews",
+    "gorgias": "Gorgias",
+    "tidio": "Tidio chat",
+    "zdassets.com": "Zendesk",
+    "privy.com": "Privy",
+    "justuno.com": "Justuno",
+    "attn.tv": "Attentive",
+    "postscript.io": "Postscript",
+    "affirm.com": "Affirm",
+    "afterpay.com": "Afterpay",
+    "searchanise": "Searchanise search",
+    "boostcommerce": "Boost search and filter",
+    "algolia": "Algolia search",
+    "smile.io": "Smile rewards",
+    "loox.io": "Loox reviews",
+    "weglot": "Weglot translation",
+    "zipify": "Zipify",
+    "shogun": "Shogun pages",
+    "pagefly": "PageFly pages",
+    "gempages": "GemPages",
+}
+FORMS = {
+    "pxFormGenerator": "HulkApps form",
+    "klaviyo-form": "Klaviyo form",
+    "typeform": "Typeform",
+    "jotform": "Jotform",
+    "hsforms": "HubSpot form",
+    "powr-form-builder": "POWr form",
+    "globo-formbuilder": "Globo form",
+    "shopify-forms": "Shopify Forms",
+}
+
+
+def opener():
+    jar = http.cookiejar.CookieJar()
+    o = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    o.addheaders = [("User-Agent", UA), ("Accept", "text/html")]
+    return o
+
+
+def fetch(o, url):
+    url = urllib.parse.quote(url, safe=":/?&=%#+,;@!$'()*~")
+    try:
+        with o.open(url, timeout=30) as resp:
+            return resp.status, resp.geturl(), resp.read().decode("utf-8", "ignore")
+    except urllib.error.HTTPError as error:
+        return error.code, error.geturl(), error.read().decode("utf-8", "ignore")
+    except (urllib.error.URLError, TimeoutError) as error:
+        return 0, url, str(error)
+
+
+def text(fragment):
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", fragment))).strip()
+
+
+def main_html(page):
+    m = re.search(r"<main\b.*?</main>", page, re.S | re.I)
+    return m.group(0) if m else page
+
+
+def theme_of(page):
+    m = re.search(r'Shopify\.theme\s*=\s*\{"name":"(.*?)","id":(\d+)', page)
+    return (m.group(2), m.group(1)) if m else (None, None)
+
+
+def links(page, host):
+    found = {}
+    for href, label in re.findall(r'<a\b[^>]*?href="([^"#]*)"[^>]*>(.*?)</a>', page, re.S | re.I):
+        href = html.unescape(href)
+        if href.startswith("//"):
+            continue
+        parsed = urlparse(href)
+        if parsed.netloc and parsed.netloc != host:
+            continue
+        path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+        if not path.startswith("/") or SKIP.search(parsed.path):
+            continue
+        found.setdefault(path, text(label)[:60])
+    return found
+
+
+def apps(page, storefront):
+    hosts = set(re.findall(r'<script[^>]+src="(?:https?:)?//([^/"]+)', page))
+    for block in re.findall(r"var urls = \[(.*?)\];", page, re.S):
+        hosts |= set(re.findall(r'https?:\\?/\\?/([a-z0-9.-]+\.[a-z]{2,})', block))
+    named, other = set(), set()
+    for host in hosts:
+        if host == storefront or re.search(r"(shopify|shopifycdn|shopifysvc|myshopify)\.com$|^fonts\.", host):
+            continue
+        name = next((v for k, v in APPS.items() if k in host), None)
+        (named.add(name) if name else other.add(host))
+    for key, name in APPS.items():
+        if key in page and "." not in key:
+            named.add(name)
+    return sorted(named), sorted(other)
+
+
+def inspect(path, status, final, page, host):
+    main = main_html(page)
+    title = re.search(r"<title>(.*?)</title>", page, re.S | re.I)
+    body = re.search(r'<body[^>]*class="([^"]*)"', page, re.I)
+    template = re.search(r"template-[a-z0-9_.-]+", body.group(1)) if body else None
+    theme_id, _ = theme_of(page)
+    forms = sorted({a.split("#")[0] for a in re.findall(r'<form[^>]*action="([^"]+)"', main, re.I)})
+    app_forms = sorted({name for key, name in FORMS.items() if key in main})
+    products = {m for m in re.findall(r'href="(?:https?://[^"/]+)?(?:/collections/[^"/]+)?/products/([^"?#/]+)', main)}
+    empty_links = [text(label) or "(no text)" for label in
+                   re.findall(r'<a\b[^>]*href="(?:#?)"[^>]*>(.*?)</a>', main, re.S | re.I)]
+    return {
+        "path": path,
+        "status": status,
+        "final": final.replace(f"https://{host}", ""),
+        "title": text(title.group(1))[:90] if title else "",
+        "template": template.group(0) if template else "",
+        "theme_id": theme_id,
+        "products_linked": len(products),
+        "forms": forms,
+        "app_forms": app_forms,
+        "placeholders": main.count("placeholder-svg"),
+        "lorem": bool(re.search(r"lorem ipsum", main, re.I)),
+        "example_product": "Example product" in main,
+        "empty_links": empty_links[:10],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="preview-crawl",
+        description="Crawl the links on a Shopify storefront's home page (optionally through a preview theme) "
+                    "and report status, template, forms, apps, and placeholder content.",
+    )
+    parser.add_argument("store", help="myshopify.com domain or storefront host")
+    parser.add_argument("--theme", help="preview theme ID; omit to crawl the published theme")
+    parser.add_argument("--out", type=Path, help="write every page record as JSON here")
+    parser.add_argument("--max", type=int, default=300, help="page limit (default 300)")
+    parser.add_argument("--delay", type=float, default=0.35, help="seconds between requests (default 0.35)")
+    args = parser.parse_args()
+
+    o = opener()
+    start = f"https://{args.store}/" + (f"?preview_theme_id={args.theme}&pb=0" if args.theme else "")
+    status, final, home = fetch(o, start)
+    if status != 200:
+        sys.exit(f"preview-crawl: home page returned {status} ({final}). A password-protected store needs the storefront password entered in a browser instead.")
+    host = urlparse(final).netloc
+    theme_id, theme_name = theme_of(home)
+    if args.theme and theme_id != str(args.theme):
+        sys.exit(f"preview-crawl: asked for theme {args.theme} but the page rendered {theme_id} ({theme_name}). Check the theme ID.")
+
+    nav = links(home, host)
+    paths = list(nav) + [p for p in EXTRA if p not in nav]
+    records = [inspect("/", status, final, home, host)]
+    for path in paths[: args.max]:
+        if path == "/":
+            continue
+        time.sleep(args.delay)
+        status, final, page = fetch(o, f"https://{host}{path}")
+        record = inspect(path, status, final, page, host)
+        record["label"] = nav.get(path, "")
+        records.append(record)
+
+    named, other = apps(home, host)
+    ids = sorted(set(re.findall(r"\b(G-[A-Z0-9]{8,12}|GTM-[A-Z0-9]{5,8}|AW-\d{6,12})\b", home)))
+
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({"host": host, "theme": [theme_id, theme_name], "apps": named,
+                                        "other_hosts": other, "tag_ids": ids, "pages": records}, indent=1))
+
+    print(f"# {host}  theme {theme_id} ({theme_name})  {len(records)} pages")
+    print(f"Storefront apps seen: {', '.join(named) or 'none recognized'}")
+    print(f"Other script hosts: {', '.join(other) or 'none'}")
+    print(f"Tag IDs in page source: {', '.join(ids) or 'none (GA4 may load through a web pixel)'}")
+    print(f"Status: {dict(Counter(r['status'] for r in records))}")
+
+    def show(label, rows, fmt):
+        if rows:
+            print(f"\n{label}:")
+            for r in rows:
+                print("- " + fmt(r))
+
+    show("Not 200", [r for r in records if r["status"] != 200 and r["path"] != "/qa-missing-page-check"],
+         lambda r: f"{r['status']} {r['path']} -> {r['final']}  {r['label'] if 'label' in r else ''}")
+    show("Rendered a different theme (preview cookie lost)",
+         [r for r in records if theme_id and r["theme_id"] and r["theme_id"] != theme_id], lambda r: r["path"])
+    show("Collection pages linking to no products",
+         [r for r in records if r["path"].startswith("/collections/") and r["status"] == 200 and not r["products_linked"]],
+         lambda r: f"{r['path']}  {r['title']}")
+    show("Pages with forms",
+         [r for r in records if r["forms"] or r["app_forms"]],
+         lambda r: f"{r['path']}  {', '.join(r['app_forms'] + r['forms'])}")
+    show("Placeholder or demo content",
+         [r for r in records if r["placeholders"] or r["lorem"] or r["example_product"]],
+         lambda r: f"{r['path']}  placeholders={r['placeholders']} lorem={r['lorem']} example_product={r['example_product']}")
+    show("Links with an empty or # href",
+         [r for r in records if r["empty_links"]], lambda r: f"{r['path']}  {'; '.join(r['empty_links'])}")
+    templates = Counter(r["template"] for r in records if r["status"] == 200)
+    print(f"\nTemplates rendered: {', '.join(f'{t} ({c})' for t, c in templates.most_common())}")
+
+
+if __name__ == "__main__":
+    main()

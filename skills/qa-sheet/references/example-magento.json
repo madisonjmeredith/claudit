@@ -1,0 +1,196 @@
+{
+  "client": "Example Outfitters",
+  "title": "Example Outfitters QA Testing Sheet",
+  "internal_title": "Example Outfitters Internal QA",
+  "heading": "Example Outfitters Testing",
+  "brand": {
+    "color": "#1F3A2E",
+    "text_color": "#FFFFFF",
+    "tint": "#E7EEE9",
+    "heading_font": "Rubik"
+  },
+  "groups": [
+    {
+      "name": "Frontend",
+      "rows": [
+        {
+          "section": "Before you start"
+        },
+        {
+          "note": "Test on these two addresses: https://stage.example.com and https://stage-wholesale.example.com. The TEST ON column says which one each item is for. We'll send you the login separately."
+        },
+        {
+          "note": "This is a copy of your site. Orders placed here aren't real, and nothing you do here changes your live site. Changes you make here also won't carry over at launch, so keep making your real updates on the live site."
+        },
+        {
+          "note": "Emails, sales tax, and live carrier rates are turned off here. Those checks are in the Launch day section at the bottom."
+        },
+        {
+          "note": "Good products to test with: TNT2040 (Ridgeline 2 Tent, in colors), SCK1100 (Trail Sock, by size), and PCK5500 (out of stock)."
+        },
+        {
+          "section": "General appearance"
+        },
+        {
+          "test": "Top bar: phone number, Store Locator, Track an Order, and Contact",
+          "site": "Both"
+        },
+        {
+          "test": "Products menu: all 9 categories are there and open the right pages",
+          "site": "Outfitters"
+        },
+        {
+          "test": "Products menu: all 4 categories open the right pages, and \"Order by SKU\" opens the quick order form",
+          "site": "Wholesale"
+        },
+        {
+          "test": "\"Page not found\" page: add /test-missing-page to the end of the address and confirm the page looks right",
+          "site": "Both"
+        },
+        {
+          "section": "Search"
+        },
+        {
+          "test": "Search for a full SKU (TNT2040): that product's page opens",
+          "site": "Both"
+        },
+        {
+          "test": "Search for part of a SKU (TNT20): the matching products are listed first",
+          "site": "Both"
+        },
+        {
+          "section": "Category pages"
+        },
+        {
+          "test": "\"Filter by\" narrows the list, and \"Clear all\" brings it back. Try Capacity, Season, and Price on Tents",
+          "site": "Outfitters"
+        },
+        {
+          "test": "\"Sort by\" works: best match, price, name, and newest",
+          "site": "Both"
+        },
+        {
+          "section": "Product page"
+        },
+        {
+          "test": "Choosing a color changes the photo, and choosing a size changes the stock label. Try TNT2040 and SCK1100",
+          "site": "Both"
+        },
+        {
+          "test": "Case prices: the price breaks are right, and the cart uses them. Try SCK1100",
+          "site": "Wholesale"
+        },
+        {
+          "test": "An out-of-stock product says so and can't be added to the cart. Try PCK5500",
+          "site": "Outfitters"
+        },
+        {
+          "section": "Checkout"
+        },
+        {
+          "note": "To pay, use the test card number we'll send you with the login. Please don't use a real card."
+        },
+        {
+          "test": "Check out as a guest, from the cart to the \"Thank you for your purchase!\" page",
+          "site": "Outfitters"
+        },
+        {
+          "test": "Check out while signed in, and enter a purchase order number",
+          "site": "Wholesale"
+        },
+        {
+          "test": "The order summary lists the right products, quantities, shipping, and total",
+          "site": "Both"
+        },
+        {
+          "section": "Your own devices"
+        },
+        {
+          "test": "On your phone: the home page, menu, a category with filters, a product page, the cart, and checkout",
+          "site": "Both"
+        }
+      ]
+    },
+    {
+      "name": "Backend (Magento admin)",
+      "rows": [
+        {
+          "note": "We'll send you the admin address and login separately. Both stores share one admin. It's a practice copy, so feel free to change things."
+        },
+        {
+          "section": "Orders"
+        },
+        {
+          "test": "Sales > Orders: the test orders you placed are listed, with the right products, shipping, and totals",
+          "site": "Both"
+        },
+        {
+          "test": "Open a test order: you can invoice it, ship it with a tracking number, and refund it",
+          "site": "Both"
+        },
+        {
+          "section": "Products and content"
+        },
+        {
+          "test": "Catalog > Products: change a product's price or description, save, and see the change on the site",
+          "site": "Both"
+        },
+        {
+          "test": "Content > Pages: edit a page, such as Shipping Information, and see the change on the site",
+          "site": "Both"
+        },
+        {
+          "test": "Marketing > Cart Price Rules: create a discount code for both websites and every customer group, use it on the site, then turn it off",
+          "site": "Both"
+        }
+      ]
+    },
+    {
+      "name": "Launch day (can't be tested on the test site)",
+      "rows": [
+        {
+          "note": "These are turned off on the test site, so we'll check them together when the new site goes live. Please leave them unchecked until then."
+        },
+        {
+          "test": "Place a real order with a credit card, confirm the payment shows up in your card processing account, then refund it",
+          "site": "Both"
+        },
+        {
+          "test": "Sales tax is right for an order shipped to a state where you charge it, and to one where you don't",
+          "site": "Both"
+        },
+        {
+          "test": "The order confirmation email arrives, looks right, and comes from the right address",
+          "site": "Both"
+        },
+        {
+          "test": "An existing customer can sign in with their current password and see their past orders",
+          "site": "Both"
+        }
+      ]
+    }
+  ],
+  "ga4": {
+    "note": "Google Analytics is turned off on the test site. Check these events at launch, in GA4 > Admin > DebugView, while browsing the live site.",
+    "groups": [
+      {
+        "name": "Store funnel",
+        "events": [
+          {
+            "event": "view_item",
+            "trigger": "A product page loads"
+          },
+          {
+            "event": "add_to_cart",
+            "trigger": "An item is added to the cart"
+          },
+          {
+            "event": "purchase",
+            "trigger": "The \"Thank you\" page loads"
+          }
+        ]
+      }
+    ]
+  },
+  "browsers": []
+}

@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+import argparse
+import html
+import http.cookiejar
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36"
+MISSING = "/qa-missing-page-check"
+EXTRA = [
+    "/catalogsearch/result/?q=a", "/checkout/cart/", "/customer/account/login/", "/customer/account/create/",
+    "/customer/account/forgotpassword/", "/sales/guest/form/", "/contact/", MISSING,
+]
+SKIP = re.compile(
+    r"^/(media|static|pub|rest|graphql|admin[^/]*|checkout/(?!cart/?$)|customer/account/(logout|login/referer)|customer/section|"
+    r"wishlist/index/add|catalog/product_compare|sendfriend|cdn-cgi)(/|$)|\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|xml|docx?|xlsx?)$", re.I)
+ATTRS = r"""(?:"[^"]*"|'[^']*'|[^>"'])*"""
+PRODUCT_BUTTONS = re.compile(r"^(add to cart .+|compare .+|add .+ to (my )?wish ?list|[^\w]+|[a-z_]+\.\w+.*)$", re.I)
+NOISE_FORMS = re.compile(r"catalogsearch|checkout/cart|wishlist|product_compare|customer/(account/(login|create|forgot|logout)|section)|stores/store|directory/currency", re.I)
+
+
+def build_opener(url):
+    host = urlparse(url).hostname or ""
+    context = ssl.create_default_context()
+    if host.endswith((".test", ".local")) or host in ("localhost", "127.0.0.1"):
+        context = ssl._create_unverified_context()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=context),
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener.addheaders = [("User-Agent", UA), ("Accept", "text/html,application/xhtml+xml")]
+    auth = os.environ.get("QA_SITE_AUTH")
+    if auth:
+        import base64
+        opener.addheaders.append(("Authorization", "Basic " + base64.b64encode(auth.encode()).decode()))
+    return opener
+
+
+def fetch(opener, url):
+    url = urllib.parse.quote(url, safe=":/?&=%#+,;@!$'()*~")
+    try:
+        with opener.open(url, timeout=60) as resp:
+            kind = resp.headers.get("Content-Type", "")
+            return resp.status, resp.geturl(), resp.read().decode("utf-8", "ignore") if "html" in kind else ""
+    except urllib.error.HTTPError as error:
+        return error.code, error.geturl(), error.read().decode("utf-8", "ignore")
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        return 0, url, str(error)
+
+
+def rendered(page):
+    page = re.sub(r"<!--.*?-->", " ", page, flags=re.S)
+    page = re.sub(r"<(script|style|noscript)\b.*?</\1>", " ", page, flags=re.S | re.I)
+    count = 1
+    while count:
+        page, count = re.subn(r"<template\b(?:(?!<template\b).)*?</template>", " ", page, flags=re.S | re.I)
+    return page
+
+
+def text(fragment):
+    fragment = re.sub(r"<svg\b.*?</svg>", " ", fragment, flags=re.S | re.I)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(rf"<{ATTRS}>", " ", fragment))).strip()
+
+
+def region(page, tag):
+    found = re.search(rf"<{tag}\b.*</{tag}>", page, re.S | re.I)
+    return found.group(0) if found else ""
+
+
+def body_of(page):
+    main = region(page, "main")
+    if main:
+        return main
+    return page.replace(region(page, "header"), "").replace(region(page, "footer"), "")
+
+
+def anchors(fragment, base):
+    for attrs, label in re.findall(rf"<a\b({ATTRS})>(.*?)</a>", fragment, re.S | re.I):
+        href = re.search(r'(?<![:\w-])href\s*=\s*["\']([^"\']*)["\']', attrs)
+        name = text(label)
+        if not name:
+            alt = re.search(r'(?<![:\w-])(?:aria-label|title)\s*=\s*"([^"]+)"', attrs) or re.search(r'(?<![:\w-])alt\s*=\s*"([^"]+)"', label)
+            name = html.unescape(alt.group(1)).strip() if alt else ""
+        raw = html.unescape(href.group(1)).strip() if href else ""
+        yield raw, urljoin(base, raw) if raw else "", name[:90], bool(text(label))
+
+
+def internal(url, host):
+    parsed = urlparse(url)
+    if parsed.netloc != host or SKIP.search(parsed.path):
+        return None
+    return (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+
+
+def outline(fragment):
+    out = []
+    for tag, attrs, label in re.findall(rf"<(h[1-4]|button|summary)\b({ATTRS})>(.*?)</\1>", fragment, re.S | re.I):
+        name = text(label)
+        if not name:
+            aria = re.search(r'(?<![:\w-])aria-label="([^"]+)"', attrs)
+            name = html.unescape(aria.group(1)) if aria else ""
+        if name and not (tag.lower() == "button" and PRODUCT_BUTTONS.match(name)):
+            out.append(f"{tag.lower()}: {name[:110]}")
+    return list(dict.fromkeys(out))
+
+
+def inspect(path, status, final, page, host):
+    main = body_of(rendered(page))
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    body = re.search(r'<body[^>]*\bclass="([^"]*)"', page, re.I)
+    classes = body.group(1).split() if body else []
+    kind = next((c for c in classes if re.match(r"(catalog|cms|customer|checkout|catalogsearch|contact|sales|wishlist|mpstorelocator|[a-z]+)-[a-z0-9_]+-[a-z0-9_]+$", c)), "")
+    h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", main, re.S | re.I)
+    links = list(anchors(main, final))
+    return {
+        "path": path,
+        "status": status,
+        "final": final.split(host, 1)[-1] or "/",
+        "type": kind,
+        "title": text(title.group(1))[:100] if title else "",
+        "h1": text(h1.group(1))[:100] if h1 else "",
+        "products": len(set(re.findall(r'data-product-id="(\d+)"|name="product"\s+value="(\d+)"', main))),
+        "forms": sorted({urlparse(a).path for a in re.findall(r'<form\b[^>]*\baction="([^"]+)"', main, re.I) if not NOISE_FORMS.search(a)}),
+        "embeds": sorted({urlparse(html.unescape(s)).netloc for s in re.findall(r'<iframe\b[^>]*\bsrc="([^"]+)"', main, re.I)} - {""}),
+        "placeholder_images": len(re.findall(r"/placeholder/", main)),
+        "lorem": bool(re.search(r"lorem ipsum", main, re.I)),
+        "words": len(text(main).split()),
+        "media": len(re.findall(r"<(?:img|iframe|video)\b", main, re.I)),
+        "dead_links": [name for raw, _, name, _ in links if raw in ("", "#") and name][:10],
+        "offsite": sorted({urlparse(url).netloc for _, url, _, _ in links if url.startswith("http") and urlparse(url).netloc != host}),
+    }
+
+
+def challenged(status, page):
+    return status in (403, 503) and re.search(r"just a moment|cf-chl|challenge-platform", page, re.I)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="site-crawl",
+        description="Crawl the links on a storefront's home page and report its menus, page headings, forms, and dead ends. "
+                    "Read-only: GET requests only. For a site behind HTTP basic auth, set QA_SITE_AUTH=user:password.")
+    parser.add_argument("url", help="the storefront's home page; run once per store")
+    parser.add_argument("--path", action="append", default=[], help="also fetch this path and print its headings and buttons (repeatable)")
+    parser.add_argument("--out", type=Path, help="write every page record as JSON here")
+    parser.add_argument("--max", type=int, default=300, help="page limit (default 300)")
+    parser.add_argument("--delay", type=float, help="seconds between requests (default 0.35, or 0 for a local site)")
+    args = parser.parse_args()
+
+    opener = build_opener(args.url)
+    local = (urlparse(args.url).hostname or "").endswith((".test", ".local")) or urlparse(args.url).hostname in ("localhost", "127.0.0.1")
+    delay = args.delay if args.delay is not None else (0 if local else 0.35)
+
+    status, final, home = fetch(opener, args.url)
+    if challenged(status, home):
+        sys.exit(f"site-crawl: Cloudflare is checking for bots on {args.url}, so a script can't read it. Don't work around it: "
+                 "crawl the local copy, and look at this one in Claude in Chrome.")
+    if status == 401:
+        sys.exit("site-crawl: the site asks for a login. Set QA_SITE_AUTH=user:password.")
+    if status != 200:
+        sys.exit(f"site-crawl: the home page returned {status} ({final}) {home[:200] if not status else ''}")
+    host = urlparse(final).netloc
+
+    areas, labels, shown_home = {}, {}, rendered(home)
+    for area, fragment in (("Header", region(shown_home, "header")), ("Home page", body_of(shown_home)), ("Footer", region(shown_home, "footer"))):
+        areas[area] = []
+        found = list(anchors(fragment, final))
+        worded = {url for _, url, _, has_text in found if has_text}
+        for raw, url, name, has_text in found:
+            if url in worded and not has_text:
+                continue
+            path = internal(url, host) if url else None
+            shown = path or (url if url.startswith(("http", "tel:", "mailto:")) else raw)
+            if name and (name, shown) not in areas[area]:
+                areas[area].append((name, shown))
+            if path:
+                labels.setdefault(path, name)
+
+    paths = list(dict.fromkeys([*args.path, *EXTRA, *labels]))
+    records, outlines = [inspect("/", status, final, home, host)], {"/": outline(body_of(shown_home))}
+    for path in [p for p in paths if p != "/"][: args.max]:
+        time.sleep(delay)
+        status, final, page = fetch(opener, f"https://{host}{path}" if args.url.startswith("https") else f"http://{host}{path}")
+        record = inspect(path, status, final, page, host)
+        record["label"] = labels.get(path, "")
+        records.append(record)
+        if path in args.path:
+            outlines[path] = outline(body_of(rendered(page)))
+
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({"host": host, "areas": areas, "outlines": outlines, "pages": records}, indent=1))
+
+    ids = sorted(set(re.findall(r"\b(G-[A-Z0-9]{8,12}|GTM-[A-Z0-9]{5,8}|AW-\d{6,12})\b", home)))
+    print(f"# {host}  {len(records)} pages  status {dict(Counter(r['status'] for r in records))}")
+    print(f"Tag IDs in the page source: {', '.join(ids) or 'none'}")
+    if len(paths) > args.max:
+        print(f"Stopped at --max {args.max}; {len(paths) - args.max} links not fetched")
+    for area, items in areas.items():
+        print(f"\n## {area} links, in page order")
+        for name, target in items:
+            print(f"- {name} -> {target}")
+    print("\n## Buttons in the header (menus that open, search, cart)")
+    print("\n".join(f"- {line}" for line in outline(region(shown_home, "header"))) or "none")
+    for path, lines in outlines.items():
+        print(f"\n## Headings and buttons on {path}")
+        print("\n".join(f"- {line}" for line in lines) or "none")
+
+    def show(label, rows, fmt):
+        if rows:
+            print(f"\n## {label}")
+            for row in rows:
+                print("- " + fmt(row))
+
+    ok = [r for r in records if r["status"] == 200]
+    show("Not 200", [r for r in records if r["status"] != 200 and r["path"] != MISSING],
+         lambda r: f"{r['status']} {r['path']}  {r.get('label', '')}")
+    missing = next((r for r in records if r["path"] == MISSING), None)
+    if missing and missing["status"] != 404:
+        print(f"\nA missing page returns {missing['status']}, not 404.")
+    show("Redirected", [r for r in ok if r["final"].rstrip("/") != r["path"].rstrip("/")],
+         lambda r: f"{r['path']} -> {r['final']}  {r.get('label', '')}")
+    parts = Counter(part for r in ok for part in r["forms"] + r["embeds"])
+    show("Forms and embeds on many pages", [(part, n) for part, n in parts.items() if n > 10], lambda pair: f"{pair[0]} ({pair[1]} pages)")
+    show("Pages with a form or an embed", [r for r in ok if any(parts[x] <= 10 for x in r["forms"] + r["embeds"])],
+         lambda r: f"{r['path']}  {', '.join(x or '(this page)' for x in r['forms'] + r['embeds'] if parts[x] <= 10)}")
+    show("No heading, or next to no content", [r for r in ok if not r["h1"] or (r["words"] < 25 and not r["media"])],
+         lambda r: f"{r['path']}  h1 \"{r['h1']}\"  {r['words']} words, {r['media']} images or videos")
+    show("Placeholder images or filler text", [r for r in ok if r["placeholder_images"] or r["lorem"]],
+         lambda r: f"{r['path']}  placeholder images {r['placeholder_images']}{'  lorem ipsum' if r['lorem'] else ''}")
+    show("Links that go nowhere (# or empty)", [r for r in ok if r["dead_links"]], lambda r: f"{r['path']}  {'; '.join(r['dead_links'])}")
+    offsite = Counter(h for r in ok for h in r["offsite"])
+    show("Other hosts linked from page content", offsite.most_common(40),
+         lambda pair: f"{pair[0]} ({pair[1]} pages)  e.g. {next(r['path'] for r in ok if pair[0] in r['offsite'])}")
+    print(f"\nPage types: {', '.join(f'{t or 'unknown'} ({c})' for t, c in Counter(r['type'] for r in ok).most_common())}")
+
+
+if __name__ == "__main__":
+    main()
