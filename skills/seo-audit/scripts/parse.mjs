@@ -109,8 +109,9 @@ export function checkProducts(items) {
     const offers = asList(p.offers);
     if (!offers.length) missing.add('offers');
     for (const o of offers) {
-      if (!has(o, 'price', 'lowPrice') && !has(o.priceSpecification || {}, 'price')) missing.add('offers.price');
-      if (!has(o, 'priceCurrency') && !has(o.priceSpecification || {}, 'priceCurrency')) missing.add('offers.priceCurrency');
+      const specs = asList(o.priceSpecification).filter(s => typeof s === 'object');
+      if (!has(o, 'price', 'lowPrice') && !specs.some(s => has(s, 'price'))) missing.add('offers.price');
+      if (!has(o, 'priceCurrency') && !specs.some(s => has(s, 'priceCurrency'))) missing.add('offers.priceCurrency');
       if (!has(o, 'availability')) recommended.add('offers.availability');
       if (!has(o, 'shippingDetails')) recommended.add('offers.shippingDetails');
       if (!has(o, 'hasMerchantReturnPolicy')) recommended.add('offers.hasMerchantReturnPolicy');
@@ -185,7 +186,7 @@ export function norm(url) {
     u.hash = '';
     u.hostname = u.hostname.toLowerCase();
     if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, '');
-    return u.href;
+    return u.href.replace(/%[0-9a-f]{2}/gi, m => m.toUpperCase());
   } catch { return url; }
 }
 
