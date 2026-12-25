@@ -65,3 +65,38 @@ test('page scripts end in an expression, since that value is what the call retur
     assert.doesNotMatch(last, /^(const|let|var|function|if|for|return|\}\)?;?$)/, `${f} ends with "${last}"`);
   }
 });
+
+test('checkProducts accepts array and single priceSpecification entries', async () => {
+  const { checkProducts } = await import(join(ROOT, 'skills/seo-audit/scripts/parse.mjs'));
+  const baseProduct = priceSpecification => ({
+    '@type': 'Product',
+    name: 'Widget',
+    image: 'https://example.com/widget.png',
+    offers: [{ '@type': 'Offer', priceSpecification }],
+  });
+  const arrRes = checkProducts([baseProduct([
+    { '@type': 'UnitPriceSpecification', valueAddedTaxIncluded: false, price: 2.5, priceCurrency: 'USD' },
+    { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: 0, priceCurrency: 'USD' },
+  ])]);
+  assert.equal(arrRes.complete, true);
+  assert.deepEqual(arrRes.missing, []);
+
+  const singleRes = checkProducts([baseProduct({ '@type': 'UnitPriceSpecification', price: 2.5, priceCurrency: 'USD' })]);
+  assert.equal(singleRes.complete, true);
+
+  const partialRes = checkProducts([baseProduct([null, 'ignored', { '@type': 'UnitPriceSpecification', price: 2.5 }])]);
+  assert.equal(partialRes.complete, false);
+  assert.deepEqual(partialRes.missing, ['offers.priceCurrency']);
+});
+
+test('norm normalizes percent-encoding hex case per RFC 3986', async () => {
+  const { norm, parsePage } = await import(join(ROOT, 'skills/seo-audit/scripts/parse.mjs'));
+  const upper = 'https://example.com/products/widget%E2%84%A2';
+  const lower = 'https://example.com/products/widget%e2%84%a2';
+  assert.equal(norm(upper), norm(lower));
+  assert.equal(norm(lower), upper);
+
+  const page = parsePage(`<link rel="canonical" href="${lower}">`, upper);
+  assert.equal(norm(page.canonicals[0]), norm(upper));
+  assert.equal(norm('https://example.com/search?q=%c3%a9'), 'https://example.com/search?q=%C3%A9');
+});
