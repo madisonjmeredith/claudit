@@ -65,3 +65,25 @@ test('page scripts end in an expression, since that value is what the call retur
     assert.doesNotMatch(last, /^(const|let|var|function|if|for|return|\}\)?;?$)/, `${f} ends with "${last}"`);
   }
 });
+
+test('ga4-property prints the session total GA4 returns, not the sum of the day rows', () => {
+  const rows = [1000, 1200, 900, 1100].map((s, i) => ({
+    dimensionValues: [{ value: `2026120${i + 1}` }],
+    metricValues: [s, 5000, 10, 3, 99.5].map(v => ({ value: String(v) })),
+  }));
+  const totalsLine = dir => {
+    const { stdout, stderr } = run('skills/analytics-audit/scripts/ga4-property.mjs', '123456', '--fixtures', dir);
+    const l = stdout.split('\n').find(l => l.includes('sessions ') && l.includes('events '));
+    assert.ok(l, stderr || stdout);
+    return l;
+  };
+  const withTotals = mkdtempSync(join(tmpdir(), 'claudit-'));
+  writeFileSync(join(withTotals, 'report-daily.json'), JSON.stringify({ rows, rowCount: 4, totals: [{ metricValues: [4250, 20000, 40, 12, 398].map(v => ({ value: String(v) })) }] }));
+  assert.match(totalsLine(withTotals), /sessions 4,250, events 20,000/);
+  const zero = mkdtempSync(join(tmpdir(), 'claudit-'));
+  writeFileSync(join(zero, 'report-daily.json'), JSON.stringify({ rows, rowCount: 4, totals: [{ metricValues: [0, 20000, 40, 12, 398].map(v => ({ value: String(v) })) }] }));
+  assert.match(totalsLine(zero), /sessions 0, events 20,000/);
+  const without = mkdtempSync(join(tmpdir(), 'claudit-'));
+  writeFileSync(join(without, 'report-daily.json'), JSON.stringify({ rows, rowCount: 4 }));
+  assert.match(totalsLine(without), /sessions 4,200, events 20,000/);
+});

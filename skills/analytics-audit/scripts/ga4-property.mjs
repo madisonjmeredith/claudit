@@ -105,7 +105,7 @@ const eq = (fieldName, value) => ({ filter: { fieldName, stringFilter: { value }
 const regex = (fieldName, value) => ({ filter: { fieldName, stringFilter: { matchType: 'PARTIAL_REGEXP', value, caseSensitive: false } } });
 const [daily, hosts, channels, unassigned, referrals, landing, events, sandboxEvents, purchases, piiUrls, tokenUrls] = await Promise.all([
   // Zero-data days are omitted from the response unless keepEmptyRows is set, which would hide outages.
-  report('report-daily', { dimensions: ['date'], metrics: ['sessions', 'eventCount', 'keyEvents', 'transactions', 'purchaseRevenue'], orderBys: [{ dimension: { dimensionName: 'date' } }], keepEmptyRows: true, limit: 1000 }),
+  report('report-daily', { dimensions: ['date'], metrics: ['sessions', 'eventCount', 'keyEvents', 'transactions', 'purchaseRevenue'], orderBys: [{ dimension: { dimensionName: 'date' } }], keepEmptyRows: true, limit: 1000, metricAggregations: ['TOTAL'] }),
   report('report-hosts', { dimensions: ['hostName'], metrics: ['sessions', 'eventCount'], limit: 1000 }),
   report('report-channels', { dimensions: ['sessionDefaultChannelGroup'], metrics: ['sessions', 'keyEvents', 'purchaseRevenue'], limit: 100 }),
   report('report-unassigned', { dimensions: ['sessionSourceMedium'], metrics: ['sessions'], dimensionFilter: eq('sessionDefaultChannelGroup', 'Unassigned'), limit: 10 }),
@@ -216,6 +216,8 @@ function printData() {
   if (daily.error) line('ERROR', 'daily totals: ' + daily.error);
   else {
     const t = d.reduce((a, r) => a.map((v, i) => v + r.m[i]), [0, 0, 0, 0, 0]);
+    // Sessions don't add up across day rows (GA4 estimates them), so use the total GA4 returns for the whole window.
+    if (daily.totals) t[0] = daily.totals[0];
     const currency = property.data?.currencyCode || '';
     line('·', `sessions ${fmt(t[0])}, events ${fmt(t[1])}, key events ${fmt(t[2])}, transactions ${fmt(t[3])}, revenue ${fmt(t[4], 2)} ${currency}`);
     const sessions = d.map(r => r.m[0]).sort((a, b) => a - b);
@@ -369,6 +371,7 @@ async function report(name, body) {
     rows: (res.data.rows || []).map(r => ({ d: r.dimensionValues.map(v => v.value), m: r.metricValues.map(v => Number(v.value)) })),
     rowCount: res.data.rowCount || 0,
     meta: res.data.metadata || {},
+    ...(res.data.totals?.[0]?.metricValues && { totals: res.data.totals[0].metricValues.map(v => Number(v.value)) }),
   };
 }
 
